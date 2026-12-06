@@ -145,9 +145,31 @@ td.num,th.num{text-align:left;direction:ltr;white-space:nowrap}
       <li><b>مش بتحذف أي حاجة أبداً</b> — بتنقل بس، ومش بتكتب فوق أي ملف موجود، وبتحتفظ بسجل يخليك ترجّع كل حاجة مكانها بأمر التراجع (undo).</li>
       <li>بتسيب الملفات المخفية والتنزيلات غير المكتملة والملفات الحديثة جداً ومجلد Android من غير ما تلمسها.</li>
     </ul>
-    <p>محتاج تطبيق Termux على موبايلك (نزّله من F-Droid أو من إصدارات GitHub، مش من متجر Play)، وبعدين خطوات التثبيت والتشغيل كاملة موجودة في ملف README على GitHub:</p>
-    <a class="btn" href="https://github.com/mohamedelsayed16399-bit/phone-organizer#readme" target="_blank" rel="noopener">خطوات التثبيت والتشغيل (README)</a>
-    <a class="btn alt" href="https://github.com/mohamedelsayed16399-bit/phone-organizer" target="_blank" rel="noopener">صفحة المشروع على GitHub</a>
+    <p>خطوات التثبيت والتشغيل كاملة هنا — من غير ما تحتاج تطلع بره الصفحة:</p>
+    <ol>
+      <li>نزّل تطبيق <b>Termux</b> على موبايلك من F-Droid أو من إصدارات GitHub (مش من متجر Play).</li>
+      <li>افتح Termux ونفّذ الأوامر دي بالترتيب (واضغط <b>ALLOW</b> في نافذة إذن التخزين اللي هتظهر بعد الأمر التاني):</li>
+    </ol>
+    <pre id="installCmd">pkg update -y && pkg install -y nodejs curl
+termux-setup-storage
+curl -fsSL https://raw.githubusercontent.com/mohamedelsayed16399-bit/phone-organizer/2365f1ea051ca7d0990dc54dbde52d93e2e104da/organize.js -o organize.js</pre>
+    <button class="btn alt copybtn" type="button" data-target="installCmd">نسخ أوامر التثبيت</button>
+    <ol start="3">
+      <li>اتأكد من سلامة التنزيل: نفّذ <code>sha256sum organize.js</code> ولازم الناتج يطابق البصمة دي قبل ما تشغّل الأداة:</li>
+    </ol>
+    <pre id="shaCmd">08152e988335ffef09548c9246da92bf0684ae8ce2d6ea401ff0b4981ee84df6  organize.js</pre>
+    <button class="btn alt copybtn" type="button" data-target="shaCmd">نسخ البصمة</button>
+    <ol start="4">
+      <li>التشغيل — كل أمر من دول لوحده حسب اللي عايزه:</li>
+    </ol>
+    <pre id="runCmd">node organize.js            # معاينة لمجلد التنزيلات، وبعدين بيسألك قبل النقل
+node organize.js undo       # يرجّع كل حاجة مكانها من آخر تشغيل
+node organize.js dupes      # يكشف الملفات المكررة بالظبط (تقرير بس)
+node organize.js dupes --move-dupes   # يجمّع النسخ الزيادة في Duplicates-Review/ عشان تراجعها
+node organize.js big        # أكبر الملفات</pre>
+    <button class="btn alt copybtn" type="button" data-target="runCmd">نسخ أوامر التشغيل</button>
+    <p>خيارات إضافية: <code>--folder NAME</code> (ممكن يتكرر)، <code>--deep</code> (المجلدات الفرعية كمان)، <code>--flat</code> (من غير مستوى السنة والشهر)، <code>--list</code>، <code>--yes</code>، <code>--min-age MIN</code>. الملفات بتروح لـ <code>&lt;المجلد&gt;/Organized/&lt;النوع&gt;/&lt;YYYY-MM&gt;/</code>، والتاريخ بييجي من اسم الملف أو من وقت تعديله.</p>
+    <p><a href="https://github.com/mohamedelsayed16399-bit/phone-organizer" target="_blank" rel="noopener">صفحة المشروع على GitHub</a></p>
   </div>
 
   <footer>phone-organizer — أداة من محمد السيد · القواعد من organize.js إصدار 1.1.0</footer>
@@ -651,6 +673,20 @@ if (!('webkitdirectory' in document.createElement('input'))) {
   el('pickDirBtn').disabled = true;
   el('dirSupportNote').textContent = 'المتصفح ده مش بيدعم اختيار مجلد كامل — استخدم اختيار الملفات أو السحب والإفلات.';
 }
+
+document.querySelectorAll('.copybtn').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var t = el(b.getAttribute('data-target'));
+    if (!t) return;
+    var text = t.textContent;
+    function done() { setStatus('اتنسخ الأمر.'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+    } else {
+      fallbackCopy(text); done();
+    }
+  });
+});
 </script>
 </body>
 </html>
