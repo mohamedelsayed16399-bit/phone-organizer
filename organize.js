@@ -444,6 +444,28 @@ function cmdBig(opts) {
   for (const a of all.slice(0, top)) console.log(`  ${human(a.size).padStart(9)}  ${path.relative(root, a.f)}`);
 }
 
+function cmdReport(opts) {
+  const root = findRoot(opts);
+  const folders = opts.folder.length ? resolveFolders(root, opts) : [root];
+  const byCat = {};
+  let total = 0, totalSize = 0;
+  for (const folder of folders) {
+    for (const f of walk(folder, true)) {
+      if (path.relative(root, f).split(path.sep)[0] === 'Android') continue;
+      let st;
+      try { st = fs.statSync(f); } catch (_) { continue; }
+      const cat = categoryOf(path.basename(f));
+      byCat[cat] = byCat[cat] || { n: 0, size: 0 };
+      byCat[cat].n++; byCat[cat].size += st.size;
+      total++; totalSize += st.size;
+    }
+  }
+  console.log(`Report for: ${folders.map((f) => path.relative(root, f) || '.').join(', ')} (read-only, nothing changes)`);
+  for (const [c, v] of Object.entries(byCat).sort()) console.log(`  ${c.padEnd(10)} ${String(v.n).padStart(5)} files  ${human(v.size)}`);
+  console.log(`  TOTAL      ${String(total).padStart(5)} files  ${human(totalSize)}`);
+  console.log('Tip: run this before and after "organize" to compare.');
+}
+
 function listLogs() {
   const dir = path.join(homeDir(), 'logs');
   if (!fs.existsSync(dir)) return [];
@@ -562,6 +584,7 @@ Commands:
   organize   (default) sort files into Organized/<Type>/<Year-Month>. Preview first.
   dupes      find exact duplicate files. Add --move-dupes to gather extra copies for review.
   big        list the biggest files on the phone (read-only).
+  report     count files by type (read-only; run before/after organize to compare).
   undo       put back everything moved by the last run (run again to retry any that failed).
 
 Options:
@@ -584,6 +607,7 @@ async function main() {
   if (cmd === 'organize') return cmdOrganize(opts);
   if (cmd === 'dupes') return cmdDupes(opts);
   if (cmd === 'big') return cmdBig(opts);
+  if (cmd === 'report') return cmdReport(opts);
   if (cmd === 'undo') return cmdUndo(opts);
   console.error(`Unknown command: ${cmd}`);
   help();
@@ -591,4 +615,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => { console.error('ERROR: ' + (e && e.message ? e.message : e)); process.exit(1); });
-module.exports = { categoryOf, dateOf, planOrganize, findDupes, execute, cmdUndo, parseArgs };
+module.exports = { categoryOf, dateOf, planOrganize, findDupes, execute, cmdUndo, cmdReport, parseArgs };
