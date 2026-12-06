@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>phone-organizer — منظّم ملفات الهاتف (Termux)</title>
+<meta name="description" content="أداة Termux لتنظيم ملفات هاتف أندرويد: ملف واحد، من غير اعتماديات، ولا تحذف أي شيء أبداً.">
+<meta name="theme-color" content="#0b1020">
+<style>
+:root{--bg:#0b1020;--card:#151c33;--text:#eef1ff;--muted:#9aa7c7;--accent:#f5c542;--tools:#ff7a59;--line:#232d4d}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.8}
+.wrap{max-width:720px;margin:0 auto;padding:32px 18px 48px}
+.chip{display:inline-block;background:var(--tools);color:#fff;font-size:.8rem;padding:3px 12px;border-radius:999px;font-weight:700}
+h1{margin:14px 0 4px;font-size:1.9rem}
+.sub{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}
+.card h2{margin:0 0 8px;font-size:1.15rem}
+.card p{margin:6px 0}
+ul{margin:6px 0;padding-inline-start:22px}
+li{margin:4px 0}
+.warn{border-color:#5a4a1f;background:#221d0d}
+.btn{display:block;text-align:center;background:var(--accent);color:#1a1a1a;text-decoration:none;font-weight:700;border-radius:12px;padding:13px;margin:10px 0;font-size:1.05rem}
+.btn.alt{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+code{direction:ltr;unicode-bidi:embed;background:#0d1328;border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-size:.92em}
+footer{text-align:center;color:var(--muted);margin-top:28px;font-size:.88rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="chip">أدوات · Termux</span>
+  <h1>phone-organizer</h1>
+  <p class="sub">منظّم ملفات هاتف أندرويد من Termux — ملف واحد، من غير أي اعتماديات.</p>
+
+  <div class="card warn">
+    <h2>⚠️ الأداة دي مش بتشتغل في المتصفح</h2>
+    <p>دي أداة سطر أوامر بتشتغل على موبايلك نفسه من خلال تطبيق <b>Termux</b>، مش صفحة ويب. الصفحة دي بس للتعريف بيها وطريق التثبيت.</p>
+  </div>
+
+  <div class="card">
+    <h2>بتعمل إيه؟</h2>
+    <ul>
+      <li>بترتّب ملفات مجلد التنزيلات (Download) تلقائياً حسب النوع والسنة والشهر.</li>
+      <li>بتعرض معاينة الأول وبتسألك قبل ما تنقل أي ملف.</li>
+      <li>بتكتشف الملفات المكررة بالظبط، وبتعرض أكبر الملفات حجماً.</li>
+      <li>بتسيب الملفات المخفية والتنزيلات غير المكتملة والملفات الحديثة جداً ومجلد Android من غير ما تلمسها.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>الأمان</h2>
+    <ul>
+      <li><b>مش بتحذف أي حاجة أبداً</b> — بتنقل بس، ومش بتكتب فوق أي ملف موجود.</li>
+      <li>بتحتفظ بسجل لكل عملية نقل، فتقدر ترجّع كل حاجة مكانها بأمر التراجع (undo).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>التثبيت والتشغيل</h2>
+    <p>محتاج تطبيق Termux على موبايلك (نزّله من F-Droid أو من إصدارات GitHub، مش من متجر Play)، وبعدين خطوات التثبيت والتشغيل كاملة موجودة في ملف README على GitHub:</p>
+    <a class="btn" href="https://github.com/mohamedelsayed16399-bit/phone-organizer#readme" target="_blank" rel="noopener">خطوات التثبيت والتشغيل (README)</a>
+    <a class="btn alt" href="https://github.com/mohamedelsayed16399-bit/phone-organizer" target="_blank" rel="noopener">صفحة المشروع على GitHub</a>
+  </div>
+
+  <footer>phone-organizer — أداة Termux من محمد السيد</footer>
+</div>
+</body>
+</html>
