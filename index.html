@@ -51,6 +51,9 @@ td.num,th.num{text-align:left;direction:ltr;white-space:nowrap}
 .settings label{flex:1 1 140px;min-width:0}
 .settings input[type=text],.settings input[type=number]{width:100%;max-width:100%}
 code{overflow-wrap:anywhere}
+/* sim-fix4: tap targets >=44px (checkboxes stay native by-design) */
+.settings input[type=text],.settings input[type=number]{min-height:44px}
+footer a,.card p a{display:inline-flex;align-items:center;min-height:44px;padding:6px 4px}
 </style>
 </head>
 <body>
