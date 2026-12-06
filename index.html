@@ -156,32 +156,37 @@ code{overflow-wrap:anywhere}
     </ol>
     <pre id="installCmd">pkg update -y && pkg install -y nodejs curl
 termux-setup-storage
-curl -fsSL https://raw.githubusercontent.com/mohamedelsayed16399-bit/phone-organizer/2365f1ea051ca7d0990dc54dbde52d93e2e104da/organize.js -o organize.js</pre>
+curl -fsSL https://raw.githubusercontent.com/mohamedelsayed16399-bit/phone-organizer/main/organize.js -o organize.js</pre>
     <button class="btn alt copybtn" type="button" data-target="installCmd">نسخ أوامر التثبيت</button>
     <ol start="3">
       <li>اتأكد من سلامة التنزيل: نفّذ <code>sha256sum organize.js</code> ولازم الناتج يطابق البصمة دي قبل ما تشغّل الأداة:</li>
     </ol>
-    <pre id="shaCmd">08152e988335ffef09548c9246da92bf0684ae8ce2d6ea401ff0b4981ee84df6  organize.js</pre>
+    <pre id="shaCmd">7309dcfbbdb39029dfb6612d8a2cc70017877869698aeb70b63df6775bfcd457  organize.js</pre>
     <button class="btn alt copybtn" type="button" data-target="shaCmd">نسخ البصمة</button>
     <ol start="4">
       <li>التشغيل — كل أمر من دول لوحده حسب اللي عايزه:</li>
     </ol>
     <pre id="runCmd">node organize.js            # معاينة لمجلد التنزيلات، وبعدين بيسألك قبل النقل
 node organize.js undo       # يرجّع كل حاجة مكانها من آخر تشغيل
+node organize.js undo --list          # يعرض العمليات اللي فاتت
 node organize.js dupes      # يكشف الملفات المكررة بالظبط (تقرير بس)
 node organize.js dupes --move-dupes   # يجمّع النسخ الزيادة في Duplicates-Review/ عشان تراجعها
-node organize.js big        # أكبر الملفات</pre>
+node organize.js big        # أكبر الملفات
+node organize.js report     # إحصائية لكل نوع
+node organize.js find كلمة  # تدوّر على ملف بالاسم
+node organize.js update     # ينزّل أحدث نسخة من الأداة
+node organize.js help ar    # المساعدة بالعربي</pre>
     <button class="btn alt copybtn" type="button" data-target="runCmd">نسخ أوامر التشغيل</button>
-    <p>خيارات إضافية: <code>--folder NAME</code> (ممكن يتكرر)، <code>--deep</code> (المجلدات الفرعية كمان)، <code>--flat</code> (من غير مستوى السنة والشهر)، <code>--list</code>، <code>--yes</code>، <code>--min-age MIN</code>. الملفات بتروح لـ <code>&lt;المجلد&gt;/Organized/&lt;النوع&gt;/&lt;YYYY-MM&gt;/</code>، والتاريخ بييجي من اسم الملف أو من وقت تعديله.</p>
+    <p>خيارات إضافية: <code>--folder NAME</code> (ممكن يتكرر)، <code>--deep</code> (المجلدات الفرعية كمان)، <code>--flat</code> (من غير مستوى السنة والشهر)، <code>--list</code>، <code>--yes</code>، <code>--min-age MIN</code>، <code>--only صور,فيديو</code>، <code>--exclude .opus</code>، <code>--json</code>. الملفات بتروح لـ <code>&lt;المجلد&gt;/Organized/&lt;النوع&gt;/&lt;YYYY-MM&gt;/</code>، والتاريخ بييجي من اسم الملف أو من وقت تعديله.</p>
     <p><a href="https://github.com/mohamedelsayed16399-bit/phone-organizer" target="_blank" rel="noopener">صفحة المشروع على GitHub</a></p>
   </div>
 
-  <footer>phone-organizer — أداة من محمد السيد · القواعد من organize.js إصدار 1.1.0</footer>
+  <footer>phone-organizer — أداة من محمد السيد · القواعد من organize.js إصدار 1.2.0</footer>
 </div>
 
 <script>
 'use strict';
-/* Web analyzer mirroring organize.js v1.1.0 rules exactly:
+/* Web analyzer mirroring organize.js v1.2.0 rules exactly:
    categories, partial-download extensions, hidden skip, recent skip
    (default 10 min), filename-date detection, Organized/<Type>/<YYYY-MM>
    destinations, size+SHA-256 duplicate detection (keep oldest),
@@ -490,7 +495,7 @@ function exportTxt() {
   if (!lastResult) return;
   var res = lastResult.res, dupes = lastResult.dupes;
   var lines = [];
-  lines.push('phone-organizer web preview (rules: organize.js 1.1.0) — nothing was moved');
+  lines.push('phone-organizer web preview (rules: organize.js 1.2.0) — nothing was moved');
   lines.push('');
   lines.push('PREVIEW (nothing has moved yet):');
   Object.keys(res.byCat).sort().forEach(function (c) {
@@ -529,7 +534,7 @@ function exportJson() {
   var res = lastResult.res, dupes = lastResult.dupes;
   var out = {
     tool: 'phone-organizer web analyzer',
-    rulesFrom: 'organize.js 1.1.0',
+    rulesFrom: 'organize.js 1.2.0',
     generatedAt: new Date().toISOString(),
     options: { minAgeMinutes: res.minAgeMin, flat: res.flat },
     plan: res.plan.map(function (p) { return { from: p.from, to: p.to, size: p.size, cat: p.cat }; }),
