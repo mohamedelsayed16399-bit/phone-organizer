@@ -19,8 +19,9 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const readline = require('readline');
+const { spawnSync } = require('child_process');
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const ORG = 'Organized';
 const DUPES_DIR = 'Duplicates-Review';
 
@@ -35,13 +36,16 @@ const CATEGORIES = {
 const EXT2CAT = {};
 for (const [cat, exts] of Object.entries(CATEGORIES)) for (const e of exts) EXT2CAT[e] = cat;
 
+// Arabic names accepted by --only (صور,Videos both work)
+const CAT_ALIAS = { 'صور': 'Images', 'فيديو': 'Videos', 'صوت': 'Audio', 'صوتيات': 'Audio', 'مستندات': 'Documents', 'أرشيف': 'Archives', 'ارشيف': 'Archives', 'تطبيقات': 'Apps', 'أخرى': 'Other', 'اخرى': 'Other' };
+
 // files that are probably still downloading or are junk markers: never touched
 const PARTIAL_EXT = new Set(['crdownload', 'part', 'tmp', 'download', 'temp', 'partial', 'opdownload', 'nomedia']);
 
 // ---------- helpers ----------
 function parseArgs(argv) {
   const o = { _: [], folder: [], flags: new Set() };
-  const withValue = new Set(['root', 'folder', 'min-age', 'top', 'log']);
+  const withValue = new Set(['root', 'folder', 'min-age', 'top', 'log', 'only', 'exclude', 'run', 'min-size']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
@@ -144,13 +148,26 @@ function* walk(dir, deep, depth = 0) {
   }
 }
 
+const NAME_MAX = 255; // bytes. Android's ext4 and FAT both stop here.
+
+// Fit base+suffix+ext into NAME_MAX bytes by trimming the base, never the extension.
+function fitName(base, ext, suffix) {
+  const room = NAME_MAX - Buffer.byteLength(ext) - Buffer.byteLength(suffix);
+  let b = base;
+  while (Buffer.byteLength(b) > room && b.length > 1) b = Array.from(b).slice(0, -1).join('');
+  return b + suffix + ext;
+}
+
 function uniquePath(p) {
-  if (!fs.existsSync(p)) return p;
   const dir = path.dirname(p);
   const ext = path.extname(p);
-  const base = path.basename(p, ext);
+  let base = path.basename(p, ext);
+  // a name that is already too long could not be created at all: shorten it now
+  if (Buffer.byteLength(path.basename(p)) > NAME_MAX) base = fitName(base, ext, '');
+  let c = path.join(dir, base + ext);
+  if (!fs.existsSync(c)) return c;
   for (let i = 1; i < 100000; i++) {
-    const c = path.join(dir, `${base} (${i})${ext}`);
+    c = path.join(dir, fitName(base, ext, ` (${i})`));
     if (!fs.existsSync(c)) return c;
   }
   throw new Error('Could not find a free name for ' + p);
@@ -224,7 +241,24 @@ class Journal {
   close() { try { if (this.fd !== null) fs.closeSync(this.fd); } catch (_) { /* ignore */ } this.fd = null; }
 }
 
+// Keep the log folder small on a phone, but never drop a run that was not undone.
+function pruneLogs(keep = 40) {
+  try {
+    const dir = path.join(homeDir(), 'logs');
+    const files = fs.readdirSync(dir).filter((f) => /\.(json|jsonl)$/.test(f)).sort();
+    for (const f of files.slice(0, Math.max(0, files.length - keep))) {
+      const full = path.join(dir, f);
+      try {
+        const l = loadLog(full);
+        if (!l.undone && l.entries.some((e) => e.state === 'moved')) continue;
+      } catch (_) { /* unreadable old log: safe to drop */ }
+      try { fs.unlinkSync(full); } catch (_) { /* ignore */ }
+    }
+  } catch (_) { /* no logs yet */ }
+}
+
 function openJournal(kind, root) {
+  pruneLogs();
   const file = path.join(homeDir(), 'logs', `${stamp()}-${process.pid}-${kind}.jsonl`);
   const j = new Journal(file);
   j.open({ t: 'header', version: VERSION, kind, createdAt: new Date().toISOString(), root });
@@ -271,6 +305,7 @@ function execute(plan, kind, root) {
       try {
         commitMove(m.from, prep, created);
         done++;
+        if (done % 250 === 0) console.log(`  ... ${done} files moved`);
         try { j.add({ t: 'done', id }); } catch (_) { /* intent is already saved; undo checks the real state */ }
       } catch (e) {
         failed++;
@@ -290,7 +325,10 @@ function planOrganize(root, folders, opts) {
   const flat = opts.flags.has('flat');
   const deep = opts.flags.has('deep');
   const plan = [];
-  const skipped = { partial: 0, recent: 0, hidden: 0 };
+  const skipped = { partial: 0, recent: 0, hidden: 0, excluded: 0 };
+  const only = String(opts.only || '').split(',').map((x) => x.trim()).filter(Boolean)
+    .map((x) => CAT_ALIAS[x] || (x.charAt(0).toUpperCase() + x.slice(1).toLowerCase()));
+  const exclude = String(opts.exclude || '').split(',').map((x) => x.trim().toLowerCase().replace(/^\*/, '')).filter(Boolean);
   const now = Date.now();
   for (const folder of folders) {
     for (const f of walk(folder, deep)) {
@@ -301,6 +339,8 @@ function planOrganize(root, folders, opts) {
       try { st = fs.statSync(f); } catch (_) { continue; }
       if (now - st.mtimeMs < minAgeMs) { skipped.recent++; continue; }
       const cat = categoryOf(name);
+      if (only.length && !only.includes(cat)) continue;
+      if (exclude.length && exclude.some((x) => name.toLowerCase().endsWith(x))) { skipped.excluded++; continue; }
       const parts = [folder, ORG, cat];
       if (!flat && (cat === 'Images' || cat === 'Videos' || cat === 'Documents' || cat === 'Audio' || cat === 'Other' || cat === 'Archives' || cat === 'Apps')) {
         const d = dateOf(name, st);
@@ -319,6 +359,8 @@ async function cmdOrganize(opts) {
   const { plan, skipped } = planOrganize(root, folders, opts);
   console.log(`Phone storage: ${root}`);
   console.log(`Looking in: ${folders.map((f) => path.relative(root, f) || '.').join(', ')}${opts.flags.has('deep') ? ' (including sub-folders)' : ' (top level only)'}`);
+  const prev = pendingRun();
+  if (prev) console.log(`Note: an earlier ${prev.log.kind} run is not undone yet. To put those files back first:  node organize.js undo`);
   if (!plan.length) {
     console.log('Nothing to organize. All clear.');
     return;
@@ -328,7 +370,11 @@ async function cmdOrganize(opts) {
   console.log('\nPREVIEW (nothing has moved yet):');
   for (const [c, v] of Object.entries(byCat).sort()) console.log(`  ${c.padEnd(10)} ${String(v.n).padStart(5)} files  ${human(v.size)}`);
   console.log(`  TOTAL      ${String(plan.length).padStart(5)} files`);
-  if (skipped.partial || skipped.recent) console.log(`  left alone: ${skipped.partial} unfinished downloads, ${skipped.recent} files changed in the last ${opts['min-age'] || 10} min`);
+  if (skipped.partial || skipped.recent || skipped.excluded) {
+    const bits = [`${skipped.partial} unfinished downloads`, `${skipped.recent} files changed in the last ${opts['min-age'] || 10} min`];
+    if (skipped.excluded) bits.push(`${skipped.excluded} by --exclude`);
+    console.log(`  left alone: ${bits.join(', ')}`);
+  }
   const show = opts.flags.has('list') ? plan : plan.slice(0, 12);
   console.log('\nExamples:');
   for (const p of show) console.log(`  ${path.basename(p.from)}\n     -> ${path.relative(root, p.to)}`);
@@ -340,7 +386,8 @@ async function cmdOrganize(opts) {
   }
   const r = execute(plan, 'organize', root);
   if (r.aborted && !r.done) { process.exitCode = 1; return; }
-  console.log(`\n${r.aborted ? 'Stopped early. ' : ''}Done. Moved ${r.done} files${r.failed ? `, ${r.failed} skipped` : ''}.`);
+  const movedBytes = plan.reduce((n, p) => n + p.size, 0);
+  console.log(`\n${r.aborted ? 'Stopped early. ' : ''}Done. Moved ${r.done} files (${human(movedBytes)})${r.failed ? `, ${r.failed} skipped` : ''}.`);
   if (r.done) console.log('To undo:  node organize.js undo');
   if (r.aborted) process.exitCode = 1;
 }
@@ -358,12 +405,13 @@ function hashFile(f) {
 
 function findDupes(root, folders, opts) {
   const deep = !opts.flags.has('top-only');
+  const minSize = (opts['min-size'] !== undefined ? +opts['min-size'] : 0) * 1024;
   const bySize = new Map();
   for (const folder of folders) {
     for (const f of walk(folder, deep)) {
       let st;
       try { st = fs.statSync(f); } catch (_) { continue; }
-      if (st.size === 0) continue;
+      if (st.size === 0 || st.size < minSize) continue;
       const k = st.size;
       if (!bySize.has(k)) bySize.set(k, []);
       bySize.get(k).push({ f, size: st.size, mtime: st.mtimeMs });
@@ -393,9 +441,9 @@ function findDupes(root, folders, opts) {
 async function cmdDupes(opts) {
   const root = findRoot(opts);
   const folders = resolveFolders(root, opts);
-  console.log(`Searching for exact duplicates (same content) in: ${folders.map((f) => path.relative(root, f)).join(', ')}`);
+  const asJson = opts.flags.has('json');
+  if (!asJson) console.log(`Searching for exact duplicates (same content) in: ${folders.map((f) => path.relative(root, f)).join(', ')}`);
   const groups = findDupes(root, folders, opts);
-  if (!groups.length) { console.log('No duplicates found.'); return; }
   let wasted = 0, extras = 0;
   const lines = [];
   for (const g of groups) {
@@ -404,6 +452,11 @@ async function cmdDupes(opts) {
     for (const e of g.extra) lines.push(`COPY  ${path.relative(root, e.f)}`);
     lines.push('');
   }
+  if (asJson) {
+    console.log(JSON.stringify({ root, sets: groups.length, extras, wasted, groups: groups.map((g) => ({ keep: path.relative(root, g.keep.f), extra: g.extra.map((e) => path.relative(root, e.f)), size: g.size })) }, null, 2));
+    return;
+  }
+  if (!groups.length) { console.log('No duplicates found.'); return; }
   const rep = path.join(homeDir(), `duplicates-${stamp()}.txt`);
   fs.mkdirSync(homeDir(), { recursive: true });
   fs.writeFileSync(rep, lines.join('\n'));
@@ -440,6 +493,10 @@ function cmdBig(opts) {
     }
   }
   all.sort((a, b) => b.size - a.size);
+  if (opts.flags.has('json')) {
+    console.log(JSON.stringify({ root, files: all.slice(0, top).map((a) => ({ path: path.relative(root, a.f), size: a.size })) }, null, 2));
+    return;
+  }
   console.log(`Biggest ${Math.min(top, all.length)} files (read-only list, nothing changes):`);
   for (const a of all.slice(0, top)) console.log(`  ${human(a.size).padStart(9)}  ${path.relative(root, a.f)}`);
 }
@@ -460,10 +517,111 @@ function cmdReport(opts) {
       total++; totalSize += st.size;
     }
   }
+  if (opts.flags.has('json')) {
+    console.log(JSON.stringify({ root, folders: folders.map((f) => path.relative(root, f) || '.'), byCategory: byCat, total, totalSize }, null, 2));
+    return;
+  }
   console.log(`Report for: ${folders.map((f) => path.relative(root, f) || '.').join(', ')} (read-only, nothing changes)`);
   for (const [c, v] of Object.entries(byCat).sort()) console.log(`  ${c.padEnd(10)} ${String(v.n).padStart(5)} files  ${human(v.size)}`);
   console.log(`  TOTAL      ${String(total).padStart(5)} files  ${human(totalSize)}`);
   console.log('Tip: run this before and after "organize" to compare.');
+}
+
+// Download the newest organize.js from GitHub and replace this file, keeping a backup.
+function cmdUpdate(opts) {
+  const https = require('https');
+  const url = process.env.ORGANIZER_UPDATE_URL ||
+    'https://raw.githubusercontent.com/mohamedelsayed16399-bit/phone-organizer/main/organize.js';
+  const self = fs.realpathSync(__filename);
+  console.log(`Looking for a newer version at ${url}`);
+  const get = url.startsWith('https:') ? https.get : require('http').get;
+  const req = get(url, { headers: { 'user-agent': 'phone-organizer/' + VERSION } }, (res) => {
+    if (res.statusCode !== 200) {
+      res.resume();
+      console.error(`Could not download (HTTP ${res.statusCode}). Nothing was changed.`);
+      process.exitCode = 1;
+      return;
+    }
+    let body = '';
+    res.setEncoding('utf8');
+    res.on('data', (c) => { body += c; });
+    res.on('end', () => {
+      const m = body.match(/const VERSION = '([^']+)'/);
+      if (!m) { console.error('That did not look like organize.js. Nothing was changed.'); process.exitCode = 1; return; }
+      const remote = m[1];
+      if (remote === VERSION) { console.log(`Already up to date (${VERSION}).`); return; }
+      const tmp = self.replace(/\.js$/, '') + '.new.js'; // .js so the syntax check reads it as a script
+      fs.writeFileSync(tmp, body);
+      const chk = spawnSync(process.execPath, ['--check', tmp], { encoding: 'utf8' });
+      if (chk.status !== 0) {
+        fs.unlinkSync(tmp);
+        console.error('The downloaded file did not pass a syntax check. Nothing was changed.');
+        process.exitCode = 1;
+        return;
+      }
+      try { fs.copyFileSync(self, self + '.bak'); } catch (_) { /* backup is a bonus */ }
+      fs.renameSync(tmp, self);
+      console.log(`Updated ${VERSION} -> ${remote}. The old file is saved as organize.js.bak`);
+      console.log('Run:  node organize.js help ar');
+    });
+  });
+  req.on('error', (e) => {
+    console.error('Could not download: ' + e.message);
+    console.error('No internet right now? Nothing was changed. Try again later.');
+    process.exitCode = 1;
+  });
+}
+
+function cmdFind(opts) {
+  const root = findRoot(opts);
+  const q = String(opts._[1] || '').toLowerCase();
+  if (!q) fail('Usage: node organize.js find TEXT   (part of the file name)');
+  const folders = opts.folder.length ? resolveFolders(root, opts) : [root];
+  const top = +(opts.top || 50);
+  const hits = [];
+  for (const folder of folders) {
+    for (const f of walk(folder, true)) {
+      if (path.relative(root, f).split(path.sep)[0] === 'Android') continue;
+      if (path.basename(f).toLowerCase().includes(q)) {
+        let size = 0;
+        try { size = fs.statSync(f).size; } catch (_) { /* ignore */ }
+        hits.push({ f, size });
+      }
+    }
+  }
+  if (!hits.length) { console.log(`No file with "${q}" in the name.`); return; }
+  hits.sort((a, b) => b.size - a.size);
+  console.log(`Found ${hits.length} file(s) with "${q}" in the name:`);
+  for (const h of hits.slice(0, top)) console.log(`  ${human(h.size).padStart(9)}  ${path.relative(root, h.f)}`);
+  if (hits.length > top) console.log(`  ... and ${hits.length - top} more (add --top 200)`);
+}
+
+// The newest journal that still has moved files in it, if any.
+function pendingRun() {
+  const files = listLogs();
+  for (const f of files.slice().reverse()) {
+    try {
+      const l = loadLog(f);
+      if (!l.undone && l.entries.some((e) => e.state === 'moved')) return { file: f, log: l };
+    } catch (_) { /* skip broken log */ }
+  }
+  return null;
+}
+
+function listRuns(files) {
+  if (!files.length) { console.log('No runs yet.'); return; }
+  const rev = files.slice().reverse();
+  console.log('Past runs (newest first):');
+  rev.forEach((f, i) => {
+    let l;
+    try { l = loadLog(f); } catch (_) { console.log(`  ${i + 1}. ${path.basename(f)}  (unreadable)`); return; }
+    const left = l.entries.filter((e) => e.state === 'moved').length;
+    const state = l.undone ? 'undone' : left ? `${left} file(s) still moved` : 'nothing to undo';
+    console.log(`  ${i + 1}. ${path.basename(f)}  ${l.kind}  ${l.entries.length} file(s)  ${state}`);
+  });
+  console.log('');
+  console.log('Undo the newest run:    node organize.js undo');
+  console.log('Undo one specific run:  node organize.js undo --run 2');
 }
 
 function listLogs() {
@@ -510,8 +668,16 @@ function loadLog(file) {
 async function cmdUndo(opts) {
   let files = listLogs();
   if (opts.log) files = [path.resolve(opts.log)];
+  if (opts.flags.has('list')) return listRuns(files);
+  files = files.reverse(); // newest first
+  if (opts.run) {
+    const n = +opts.run;
+    const target = files[n - 1];
+    if (!target) { console.log(`No run number ${n}. Run "node organize.js undo --list" to see the runs.`); process.exitCode = 1; return; }
+    files = [target];
+  }
   let file = null, log = null;
-  for (const f of files.reverse()) {
+  for (const f of files) {
     try {
       const l = loadLog(f);
       if (!l.undone && l.entries.some((e) => e.state === 'moved')) { file = f; log = l; break; }
@@ -585,7 +751,10 @@ Commands:
   dupes      find exact duplicate files. Add --move-dupes to gather extra copies for review.
   big        list the biggest files on the phone (read-only).
   report     count files by type (read-only; run before/after organize to compare).
+  find TEXT  find files by name (read-only).
+  update     download the newest version of this script (keeps organize.js.bak).
   undo       put back everything moved by the last run (run again to retry any that failed).
+  undo --list             list past runs; undo one of them with:  undo --run N
 
 Options:
   --folder NAME   folder inside phone storage (default: Download). Can repeat.
@@ -594,20 +763,60 @@ Options:
   --list          show every planned move in the preview
   --yes           do not ask for confirmation
   --min-age MIN   skip files changed in the last MIN minutes (default 10)
-  --top N         how many files for "big" (default 20)
+  --only CATS     organize only these types, e.g. --only Images,Videos (or صور,فيديو)
+  --exclude X     skip names ending in X, e.g. --exclude .opus,.tmp
+  --min-size KB   dupes: ignore files smaller than KB (default 0)
+  --top N         how many files to show for "big" (20) and "find" (50)
+  --json          machine-readable output (report, big, dupes)
   --root PATH     use another storage root (for testing)
+
+Arabic help:  node organize.js help ar
+`);
+}
+
+function helpAr() {
+  console.log(`phone-organizer ${VERSION} — تنظيم ملفات الموبايل من Termux، من غير أي مكتبات
+
+الأوامر:
+  organize            يرتّب الملفات في Organized/النوع/السنة-الشهر. بيعرض معاينة الأول.
+  dupes               يلاقي الملفات المكررة بالظبط (نفس المحتوى)
+  dupes --move-dupes  ينقل النسخ الزيادة في مجلد Duplicates-Review عشان تراجعها بنفسك
+  big                 أكبر الملفات اللي واخدة مساحة (قراءة بس)
+  report              إحصائية بعدد الملفات لكل نوع (قراءة بس)
+  find كلمة           تدوّر على ملف بالاسم
+  update              ينزّل أحدث نسخة من الأداة (وبيسيب نسخة قديمة organize.js.bak)
+  undo                يرجّع كل حاجة اتنقلت في آخر مرة (شغّله تاني لو حاجة فشلت)
+  undo --list         يعرض العمليات اللي فاتت، و undo --run رقم يرجّع عملية معينة
+
+الخيارات:
+  --folder الاسم      مجلد جوه ذاكرة الموبايل (الافتراضي Download) — ينفع تكتبه أكتر من مرة
+  --deep              يدخل جوه المجلدات الفرعية
+  --flat              من غير تقسيم السنة-الشهر
+  --list              يعرض كل ملف هيتنقل قبل النقل
+  --yes               من غير سؤال تأكيد
+  --min-age دقايق     يسيب الملفات اللي اتعدلت في آخر كام دقيقة (افتراضي 10)
+  --only صور,فيديو    يرتّب أنواع معينة بس
+  --exclude .opus     يسيب أي ملف اسمه بينتهي بـ .opus
+  --min-size كيلوبايت  dupes: يتجاهل الملفات الأصغر من كده
+  --json              مخرجات للبرامج (report, big, dupes)
+
+الأمان: الأداة مش بتحذف أي حاجة. بتنقل بس، ومش بتستبدل ملف موجود،
+وبتكتب سجل قبل كل نقلة عشان undo يرجّع كل حاجة. ولو السجل مش اتكتب، مفيش حاجة بتتنقل.
 `);
 }
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const cmd = opts._[0] || 'organize';
+  if (cmd === 'help' && opts._[1] === 'ar') return helpAr();
   if (opts.flags.has('help') || cmd === 'help') return help();
   if (opts.flags.has('version')) return console.log(VERSION);
   if (cmd === 'organize') return cmdOrganize(opts);
   if (cmd === 'dupes') return cmdDupes(opts);
   if (cmd === 'big') return cmdBig(opts);
-  if (cmd === 'report') return cmdReport(opts);
+  if (cmd === 'report' || cmd === 'stats') return cmdReport(opts);
+  if (cmd === 'find') return cmdFind(opts);
+  if (cmd === 'update') return cmdUpdate(opts);
   if (cmd === 'undo') return cmdUndo(opts);
   console.error(`Unknown command: ${cmd}`);
   help();
@@ -615,4 +824,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => { console.error('ERROR: ' + (e && e.message ? e.message : e)); process.exit(1); });
-module.exports = { categoryOf, dateOf, planOrganize, findDupes, execute, cmdUndo, cmdReport, parseArgs };
+module.exports = { categoryOf, dateOf, planOrganize, findDupes, execute, cmdUndo, cmdReport, cmdFind, uniquePath, fitName, loadLog, parseArgs };
