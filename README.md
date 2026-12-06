@@ -9,8 +9,16 @@ Organize the files on an Android phone from Termux. One file, no dependencies.
 ```
 pkg update -y && pkg install -y nodejs curl
 termux-setup-storage
-curl -fsSL https://raw.githubusercontent.com/mohamedelsayed16399-bit/phone-organizer/main/organize.js -o organize.js
+curl -fsSL https://raw.githubusercontent.com/mohamedelsayed16399-bit/phone-organizer/2365f1ea051ca7d0990dc54dbde52d93e2e104da/organize.js -o organize.js
 ```
+
+Verify the download (SHA-256 of `organize.js` at commit `2365f1ea051ca7d0990dc54dbde52d93e2e104da`):
+
+```
+08152e988335ffef09548c9246da92bf0684ae8ce2d6ea401ff0b4981ee84df6  organize.js
+```
+
+Run `sha256sum organize.js` and confirm it matches before running the script.
 
 Tap ALLOW on the storage permission popup. Install Termux from F-Droid or GitHub releases, not the Play Store.
 
