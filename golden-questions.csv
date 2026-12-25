@@ -1,0 +1,7 @@
+check_id,static_check,expected_from_real_source,method
+G01,index.html موجود وlang/dir/viewport كما في المصدر,has_index=True lang_ar=True dir_rtl=True viewport=True,static-text-only (no execution)
+G02,لا معرفات HTML ثابتة مكررة,duplicate_ids_static=[],static-text-only (no execution)
+G03,كل المراجع المحلية الثابتة موجودة في شجرة المستودع,missing_refs=[],static-text-only (no execution)
+G04,مفاتيح localStorage موثقة ولها مسار تصدير أو تحذير,keys=[] export_signals=False,static-text-only (no execution)
+G05,meta description وروابط PWA كما في المصدر,meta_description=True manifest_link=False sw_register=False,static-text-only (no execution)
+G06,الدومينات الخارجية موثقة بغرضها وسلوك الفشل,"external_domains=['github.com', 'raw.githubusercontent.com']",static-text-only (no execution)
